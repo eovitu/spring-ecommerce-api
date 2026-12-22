@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: ecommerce-api-demo
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    healthCheckPath: /api/v1/categories
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: demo
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:+UseSerialGC -XX:MaxRAMPercentage=45 -XX:TieredStopAtLevel=1 -Xss512k
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
