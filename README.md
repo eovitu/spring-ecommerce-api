@@ -2,6 +2,11 @@
 
 ![E-commerce API](docs/capa.jpg)
 
+<p align="center">
+  <a href="https://www.eovitu.com.br"><img src="docs/readme/portfolio.svg" height="44" alt="Portfólio"></a>
+  <a href="https://www.linkedin.com/in/eovitu"><img src="docs/readme/linkedin.svg" height="44" alt="LinkedIn"></a>
+</p>
+
 [![CI](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml/badge.svg)](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml)
 
 API REST de e-commerce com catálogo, pedidos, reserva de estoque e pagamentos simulados.
@@ -9,6 +14,12 @@ API REST de e-commerce com catálogo, pedidos, reserva de estoque e pagamentos s
 
 **Stack:** Java 21, Spring Boot, Spring Security com JWT, PostgreSQL 16, Flyway, RabbitMQ,
 Docker Compose, JUnit e Testcontainers.
+
+<p align="center">
+  <img src="docs/readme/1.svg" width="270" alt="15 minutos de estoque reservado a cada pedido">
+  <img src="docs/readme/2.svg" width="270" alt="154 testes, parte deles em PostgreSQL real">
+  <img src="docs/readme/3.svg" width="270" alt="10 senhas erradas e o login trava">
+</p>
 
 ## Problemas que o projeto resolve
 
@@ -65,13 +76,16 @@ Com Java 21 e Docker em execução:
 
 São 154 testes. Os de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
 
-## Limitações
+<details>
+<summary><b>Limitações conhecidas</b></summary>
 
 - Produtos novos começam com estoque zero até um ADMIN fazer a reposição. A API só adiciona unidades, não reduz o estoque.
 - Não há cache. A listagem de produtos devolve no máximo 100 itens por página; as demais listagens não têm paginação.
 - O pagamento é simulado, sem estorno automático.
 
 As decisões de sessão, limite de login e outbox estão nas [notas técnicas](docs/notas-tecnicas.md).
+
+</details>
 
 ## Autor
 
