@@ -2,12 +2,16 @@ package com.e.commerce.controller;
 
 import com.e.commerce.dto.request.UserRequest;
 import com.e.commerce.dto.response.UserResponse;
+import com.e.commerce.security.AuthenticatedUser;
+import com.e.commerce.service.AuthService;
 import com.e.commerce.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,6 +42,7 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+    private final AuthService authService;
 
     /**
      * Lista todos os usuários do sistema.
@@ -94,6 +99,8 @@ public class UserController {
      *
      * <p><b>Requer autenticação.</b> ADMIN pode atualizar qualquer usuário.
      * Usuário comum pode atualizar apenas seu próprio perfil.
+     * Quem troca a própria senha informa a atual em {@code currentPassword};
+     * um ADMIN que edita outro usuário não precisa dela.
      *
      * @param id identificador do usuário
      * @param request novos dados do usuário
@@ -101,8 +108,15 @@ public class UserController {
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or @authorizationService.isOwner(#id)")
-    public ResponseEntity<UserResponse> update(@PathVariable UUID id, @Valid @RequestBody UserRequest request) {
-        return ResponseEntity.ok(userService.update(id, request));
+    public ResponseEntity<UserResponse> update(
+            @PathVariable UUID id,
+            @Valid @RequestBody UserRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user,
+            HttpServletRequest httpRequest) {
+        if (id.equals(user.id())) {
+            authService.confirmPasswordChange(id, request, httpRequest.getRemoteAddr());
+        }
+        return ResponseEntity.ok(userService.update(id, request, user.id()));
     }
 
     /**

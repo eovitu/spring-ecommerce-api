@@ -4,9 +4,6 @@
 name: Build and deploy JAR app to Azure Web App - ecommerceVitinho
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
@@ -21,7 +18,7 @@ jobs:
       - name: Set up Java version
         uses: actions/setup-java@v4
         with:
-          java-version: 'java25'
+          java-version: '21'
           distribution: 'microsoft'
 
       - name: Build with Maven
@@ -36,13 +33,13 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: build
-      
+
     steps:
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:
           name: java-app
-      
+
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3

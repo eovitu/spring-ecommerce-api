@@ -1,59 +1,76 @@
 # Spring E-Commerce API
 
-Uma API REST completa para e-commerce construída com Spring Boot, com suporte para autenticação via JWT, gestão de produtos, categorias, pedidos e pagamentos.
+[![CI](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml/badge.svg)](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml)
 
-## 🛠️ Tecnologias Utilizadas
+API REST de e-commerce com catálogo, pedidos, reserva de estoque e pagamentos simulados.
+É um projeto de estudo: nenhum pagamento real é processado.
 
-- **Java 21**: Linguagem principal.
-- **Spring Boot 4.0.3**: Framework base para o back-end.
-- **Spring Security & JWT**: Autenticação e autorização segura.
-- **Spring Data JPA**: Abstração de acesso ao banco de dados.
-- **MySQL**: Banco de dados relacional.
-- **SpringDoc OpenAPI (Swagger)**: Documentação automatizada da API.
-- **Docker & Docker Compose**: Containerização e orquestração.
-- **Maven**: Gerenciador de dependências.
+**Stack:** Java 21, Spring Boot, Spring Security com JWT, PostgreSQL 16, Flyway, RabbitMQ,
+Docker Compose, JUnit e Testcontainers.
 
-## 📖 Documentação da API (Swagger)
+## Problemas que o projeto resolve
 
-Com a aplicação rodando, você pode acessar a documentação interativa do Swagger UI em:
-`http://localhost:8080/swagger-ui/index.html`
+- **Dois clientes disputando o mesmo produto.** O checkout reserva o estoque por 15 minutos.
+  Há [teste de concorrência](src/test/java/com/e/commerce/integration/InventoryConcurrencyPostgresTest.java)
+  em um PostgreSQL real.
+- **Pagamento repetido.** `POST /payments` reaproveita a intenção de pagamento que já existe para o pedido.
+- **Evento perdido entre o banco e a fila.** Os eventos de expiração são gravados em uma outbox e só são
+  marcados como publicados depois da confirmação do RabbitMQ. A entrega é pelo menos uma vez.
+- **Token válido depois do logout.** O JWT carrega a versão da sessão. Logout e troca de senha revogam os tokens anteriores.
+- **Força bruta no login.** Na décima falha em 15 minutos, por IP ou por conta, a API bloqueia novas tentativas e responde 429.
 
-## 🚀 Como Executar
+## Como executar
 
-### Via Docker (Recomendado)
+Você precisa de Docker.
 
-Certifique-se de ter o Docker e o Docker Compose instalados.
+1. Copie `.env.example` para `.env`.
+2. Preencha `DB_PASSWORD`, `RABBITMQ_PASSWORD`, `JWT_SECRET` e `WEBHOOK_SECRET`.
+   Para o `JWT_SECRET`, use a saída de `openssl rand -base64 32`.
+   Para ter um ADMIN (necessário para cadastrar produtos e repor estoque), preencha também
+   `ADMIN_EMAIL` e `ADMIN_PASSWORD`. A senha precisa ter de 8 caracteres a 72 bytes, com uma maiúscula,
+   um número e um destes: `!@#$%^&*`. O ADMIN é criado na inicialização só se ainda não existir nenhum.
+3. Suba a aplicação:
 
-```bash
-docker-compose up --build
+```sh
+docker compose up --build
 ```
 
-Isso iniciará a API e o banco de dados MySQL automaticamente.
+A API responde em `http://localhost:8080`.
 
-### Localmente
+## Endpoints
 
-1. **Configurar o Banco de Dados:** Certifique-se de ter um MySQL rodando.
-2. **Configurar Variáveis de Ambiente:** Crie um arquivo `.env` na raiz (veja `.env.example`).
-3. **Executar:**
-```bash
-./mvnw spring-boot:run
+| Rota | Métodos | O que faz |
+| --- | --- | --- |
+| `/auth/register`, `/auth/login`, `/auth/logout` | POST | Cadastro, login e revogação das sessões |
+| `/api/v1/products` | GET, POST, PUT, DELETE | Catálogo de produtos |
+| `/api/v1/products/{id}/stock` | POST | Reposição de estoque (ADMIN), com corpo `{"quantity": 10}` |
+| `/api/v1/categories` | GET, POST, PUT, DELETE | Categorias |
+| `/api/v1/users` | GET, POST, PUT, DELETE | Usuários |
+| `/orders` | GET, POST | Pedidos e reserva de estoque |
+| `/payments` | GET, POST | Intenções de pagamento |
+| `/webhooks/payments` | POST | Confirmação simulada de pagamento |
+
+A leitura de produtos e categorias é pública. Alterar o catálogo exige o papel ADMIN.
+A documentação OpenAPI fica em `/swagger-ui/index.html` e exige autenticação.
+
+## Testes
+
+Com Java 21 e Docker em execução:
+
+```sh
+./mvnw -B clean verify
 ```
 
-## 📦 Estrutura do Projeto
+Os testes de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
 
-- `controller/`: Endpoints da API.
-- `service/`: Lógica de negócio.
-- `repository/`: Acesso ao banco de dados.
-- `entity/`: Modelos de dados.
-- `dto/`: Objetos de transferência de dados.
-- `config/`: Configurações de segurança e Swagger.
+## Limitações
 
-## 🛡️ Segurança
+- Produtos novos começam com estoque zero até um ADMIN fazer a reposição. A API só adiciona unidades, não reduz o estoque.
+- Não há cache. A listagem de produtos devolve no máximo 100 itens por página; as demais listagens não têm paginação.
+- O pagamento é simulado, sem estorno automático.
 
-A API utiliza JWT para autenticação. Para acessar endpoints protegidos (como criação de produtos), é necessário:
-1. Registrar um usuário.
-2. Fazer login para obter o token JWT.
-3. Incluir o token no header `Authorization: Bearer <token>`.
+As decisões de sessão, limite de login e outbox estão nas [notas técnicas](docs/notas-tecnicas.md).
 
----
-Desenvolvido por [Victor Hugo](https://github.com/vhzzlk)
+## Autor
+
+Victor Hugo Araujo: [LinkedIn](https://www.linkedin.com/in/eovitu) · [Portfólio](https://eovitu.com.br)
