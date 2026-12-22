@@ -60,6 +60,7 @@ class InventoryConcurrencyPostgresTest {
     private int port;
     @Autowired private com.e.commerce.service.JwtService jwtService;
     @Autowired private com.e.commerce.service.ProductService productService;
+    @Autowired private com.e.commerce.service.CategoryService categoryService;
 
     private UUID userId;
     private UUID productId;
@@ -103,20 +104,46 @@ class InventoryConcurrencyPostgresTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"Livros", "livros"})
-    void ambiguousCategoryIsExplicitClientErrorWithoutChangingData(String duplicate) {
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Livros", "livros", "  LIVROS  "})
+    void databaseRejectsRepeatedCategoryName(String duplicate) {
         jdbcTemplate.update("INSERT INTO category (id,name) VALUES (?,?)", UUID.randomUUID(), "Livros");
-        jdbcTemplate.update("INSERT INTO category (id,name) VALUES (?,?)", UUID.randomUUID(), duplicate);
-        var request = new com.e.commerce.dto.request.ProductRequest("Product", "Description", BigDecimal.TEN,
-                "https://example.com/a", new String[]{"Livros"});
-        var createError = assertThrows(com.e.commerce.exception.InvalidRequestException.class,
-                () -> productService.create(request));
-        assertEquals("Nome de categoria ambiguo; informe uma categoria com nome unico", createError.getMessage());
-        assertThrows(com.e.commerce.exception.InvalidRequestException.class,
-                () -> productService.update(productId, request));
+
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO category (id,name) VALUES (?,?)", UUID.randomUUID(), duplicate));
+
+        assertEquals(1, integer("SELECT COUNT(*) FROM category"));
+    }
+
+    @Test
+    void categoryServiceRejectsRepeatedNameOnCreateAndUpdate() {
+        var books = categoryService.create(new com.e.commerce.dto.request.CategoryRequest("Livros"));
+        var movies = categoryService.create(new com.e.commerce.dto.request.CategoryRequest("  Filmes "));
+        assertEquals("Filmes", movies.getName());
+
+        assertThrows(com.e.commerce.exception.DatabaseException.class,
+                () -> categoryService.create(new com.e.commerce.dto.request.CategoryRequest(" livros ")));
+        assertThrows(com.e.commerce.exception.DatabaseException.class,
+                () -> categoryService.update(movies.getId(), new com.e.commerce.dto.request.CategoryRequest("LIVROS")));
+        assertEquals("LIVROS",
+                categoryService.update(books.getId(), new com.e.commerce.dto.request.CategoryRequest("LIVROS")).getName());
         assertEquals(2, integer("SELECT COUNT(*) FROM category"));
-        assertEquals(1, integer("SELECT COUNT(*) FROM product"));
-        assertEquals(0, integer("SELECT COUNT(*) FROM tb_product_category"));
+    }
+
+    @Test
+    void categoryIndexMigrationFailsWithoutChangingDuplicatedData() {
+        String schema = "categories_" + UUID.randomUUID().toString().replace("-", "");
+        var v7 = org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema).defaultSchema(schema).target("7").load();
+        v7.migrate();
+        jdbcTemplate.update("INSERT INTO " + schema + ".category(id,name) VALUES (?,?)", UUID.randomUUID(), "Livros");
+        jdbcTemplate.update("INSERT INTO " + schema + ".category(id,name) VALUES (?,?)", UUID.randomUUID(), " livros");
+        var latest = org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema).defaultSchema(schema).load();
+
+        var error = assertThrows(org.flywaydb.core.api.FlywayException.class, latest::migrate);
+
+        assertTrue(error.getMessage().contains("Categorias com nome repetido"), error.getMessage());
+        assertEquals(2, integer("SELECT COUNT(*) FROM " + schema + ".category"));
     }
 
     @Test void uniqueCategoryResolvesIgnoringCase() {
@@ -133,17 +160,22 @@ class InventoryConcurrencyPostgresTest {
         int availableStock = 3;
         int attempts = 10;
         insertStock(availableStock);
+        // Um usuário por tentativa: a disputa fica no lock do estoque, não no do usuário.
+        List<UUID> buyers = new ArrayList<>();
+        for (int index = 0; index < attempts; index++) {
+            buyers.add(insertUser());
+        }
         CountDownLatch ready = new CountDownLatch(attempts);
         CountDownLatch start = new CountDownLatch(1);
         List<Future<Boolean>> futures = new ArrayList<>();
 
         try (ExecutorService executor = Executors.newFixedThreadPool(attempts)) {
-            for (int index = 0; index < attempts; index++) {
+            for (UUID buyer : buyers) {
                 futures.add(executor.submit(() -> {
                     ready.countDown();
                     start.await();
                     try {
-                        orderService.create(orderRequest(), userId);
+                        orderService.create(orderRequest(), buyer);
                         return true;
                     } catch (InsufficientStockException exception) {
                         return false;
@@ -166,6 +198,83 @@ class InventoryConcurrencyPostgresTest {
         assertEquals(availableStock, integer("SELECT reserved_quantity FROM stock WHERE product_id = ?", productId));
         assertEquals(availableStock, integer("SELECT COUNT(*) FROM stock_reservation WHERE status = 'ATIVA'"));
         assertEquals(availableStock, integer("SELECT COUNT(*) FROM tb_orders"));
+    }
+
+    @Test
+    void concurrentReplenishmentAndCheckoutKeepTotalsCorrect() throws Exception {
+        int initialStock = 5;
+        int checkouts = 5;
+        int replenishments = 5;
+        insertStock(initialStock);
+        CountDownLatch ready = new CountDownLatch(checkouts + replenishments);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(checkouts + replenishments)) {
+            for (int index = 0; index < checkouts; index++) {
+                UUID buyer = insertUser();
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    await(start);
+                    orderService.create(orderRequest(), buyer);
+                }));
+            }
+            for (int index = 0; index < replenishments; index++) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    await(start);
+                    productService.replenishStock(productId,
+                            new com.e.commerce.dto.request.StockReplenishmentRequest(2));
+                }));
+            }
+            ready.await();
+            start.countDown();
+
+            for (Future<?> future : futures) {
+                future.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        }
+
+        assertEquals(initialStock + replenishments * 2,
+                integer("SELECT total_quantity FROM stock WHERE product_id = ?", productId));
+        assertEquals(checkouts, integer("SELECT reserved_quantity FROM stock WHERE product_id = ?", productId));
+    }
+
+    @Test
+    void parallelCheckoutsFromOneUserStopAtTheActiveOrderLimit() throws Exception {
+        int attempts = 8;
+        insertStock(20);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> futures = new ArrayList<>();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(attempts)) {
+            for (int index = 0; index < attempts; index++) {
+                futures.add(executor.submit(() -> {
+                    await(start);
+                    try {
+                        orderService.create(orderRequest(), userId);
+                        return true;
+                    } catch (com.e.commerce.exception.OrderLimitExceededException exception) {
+                        return false;
+                    }
+                }));
+            }
+            start.countDown();
+
+            int successes = 0;
+            for (Future<Boolean> future : futures) {
+                if (future.get(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                    successes++;
+                }
+            }
+            assertEquals(5, successes);
+        }
+        assertEquals(5, integer("SELECT reserved_quantity FROM stock WHERE product_id = ?", productId));
+
+        jdbcTemplate.update("UPDATE stock_reservation SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' "
+                + "WHERE order_id = (SELECT order_id FROM stock_reservation LIMIT 1)");
+        createOrder();
+        assertEquals(6, integer("SELECT COUNT(*) FROM tb_orders"));
     }
 
     @Test
@@ -329,7 +438,7 @@ class InventoryConcurrencyPostgresTest {
     }
 
     @Test
-    void migrationsUpgradeFromV1ToV6AndPreserveExistingData() {
+    void migrationsUpgradeFromV1ToV8AndPreserveExistingData() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
         var initial = org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema).defaultSchema(schema).target("1").load();
@@ -338,9 +447,9 @@ class InventoryConcurrencyPostgresTest {
                 UUID.randomUUID(), "Legacy", "Legacy description", BigDecimal.TEN, "legacy.png");
         var upgraded = org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema).defaultSchema(schema).load();
-        assertEquals(6, upgraded.migrate().migrationsExecuted);
+        assertEquals(7, upgraded.migrate().migrationsExecuted);
         upgraded.validate();
-        assertEquals("7", upgraded.info().current().getVersion().getVersion());
+        assertEquals("8", upgraded.info().current().getVersion().getVersion());
         assertEquals(1, integer("SELECT COUNT(*) FROM " + schema + ".product"));
         assertEquals(1, integer("SELECT COUNT(*) FROM " + schema + ".stock"));
         assertEquals(0, integer("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'stock' AND column_name = 'version'", schema));
@@ -365,6 +474,16 @@ class InventoryConcurrencyPostgresTest {
 
     private OrderRequest orderRequest() {
         return new OrderRequest(List.of(new OrderItemRequest(productId, 1)));
+    }
+
+    private UUID insertUser() {
+        UUID id = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        jdbcTemplate.update(
+                "INSERT INTO tb_user (id, name, email, password, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                id, "Customer", id + "@example.com", "hash", "USER", now, now
+        );
+        return id;
     }
 
     private void insertStock(int totalQuantity) {

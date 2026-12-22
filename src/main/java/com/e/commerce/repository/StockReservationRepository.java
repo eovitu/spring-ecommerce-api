@@ -27,4 +27,10 @@ public interface StockReservationRepository extends JpaRepository<StockReservati
             + "where reservation.status = com.e.commerce.enums.StockReservationStatus.ATIVA "
             + "and reservation.expiresAt <= :now order by reservation.order.id")
     List<UUID> findExpiredActiveOrderIds(@Param("now") Instant now);
+
+    @Query("select count(distinct reservation.order.id) from StockReservation reservation "
+            + "where reservation.order.user.id = :userId "
+            + "and reservation.status = com.e.commerce.enums.StockReservationStatus.ATIVA "
+            + "and reservation.expiresAt > :now")
+    long countActiveOrdersByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
 }

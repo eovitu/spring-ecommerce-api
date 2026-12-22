@@ -46,6 +46,29 @@ class StockStateTest {
     }
 
     @Test
+    void replenishmentAddsToTotalWithoutTouchingReservedQuantity() {
+        Stock stock = Stock.criar(new Product(), 5);
+        stock.reservar(3);
+
+        stock.repor(10);
+
+        assertEquals(15, stock.getTotalQuantity());
+        assertEquals(3, stock.getReservedQuantity());
+        assertEquals(12, stock.getAvailableQuantity());
+    }
+
+    @Test
+    void replenishmentRejectsNonPositiveQuantityAndOverflow() {
+        Stock stock = Stock.criar(new Product(), 5);
+
+        assertThrows(IllegalArgumentException.class, () -> stock.repor(0));
+        assertThrows(IllegalArgumentException.class, () -> stock.repor(-1));
+        assertThrows(ArithmeticException.class, () -> stock.repor(Integer.MAX_VALUE));
+        assertEquals(5, stock.getTotalQuantity());
+        assertEquals(0, stock.getReservedQuantity());
+    }
+
+    @Test
     void reservationExpiresExactlyFifteenMinutesAfterCreation() {
         Instant createdAt = Instant.parse("2026-09-10T12:00:00Z");
         Stock stock = Stock.criar(new Product(), 5);

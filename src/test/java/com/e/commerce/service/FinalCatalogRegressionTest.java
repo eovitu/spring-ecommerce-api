@@ -42,7 +42,7 @@ class FinalCatalogRegressionTest {
         var service = mock(ProductService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ProductController(service))
                 .setControllerAdvice(new ResourceExceptionHandler()).build();
-        for (String query : new String[]{"?page=-1", "?size=0", "?size=-1"})
+        for (String query : new String[]{"?page=-1", "?size=0", "?size=-1", "?page=2147483647", "?page=21474837&size=1000"})
             mvc.perform(get("/api/v1/products" + query)).andExpect(status().isUnprocessableContent());
         for (String path : new String[]{"?page=abc", "/not-a-uuid"})
             mvc.perform(get("/api/v1/products" + path)).andExpect(status().isBadRequest())

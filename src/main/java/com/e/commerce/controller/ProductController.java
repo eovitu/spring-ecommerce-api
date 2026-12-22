@@ -1,7 +1,9 @@
 package com.e.commerce.controller;
 
 import com.e.commerce.dto.request.ProductRequest;
+import com.e.commerce.dto.request.StockReplenishmentRequest;
 import com.e.commerce.dto.response.ProductResponse;
+import com.e.commerce.dto.response.StockResponse;
 import com.e.commerce.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,7 @@ import java.util.UUID;
  *   <li>POST /api/v1/products - Criar novo (requer role ADMIN)</li>
  *   <li>PUT /api/v1/products/{id} - Atualizar (requer role ADMIN)</li>
  *   <li>DELETE /api/v1/products/{id} - Deletar (requer role ADMIN)</li>
+ *   <li>POST /api/v1/products/{id}/stock - Repor estoque (requer role ADMIN)</li>
  * </ul>
  *
  * <p>Autenticação: Endpoints GET são públicos. POST/PUT/DELETE requerem token JWT com role ADMIN.
@@ -37,13 +40,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProductController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final ProductService productService;
 
     /**
      * Lista todos os produtos com paginação.
      *
      * @param page número da página (começa em 0, padrão: 0)
-     * @param size quantidade de produtos por página (padrão: 20)
+     * @param size quantidade de produtos por página (padrão: 20, máximo: 100)
      * @return {@link Page} contendo produtos da página solicitada
      *
      * @example
@@ -68,10 +73,11 @@ public class ProductController {
     public ResponseEntity<Page<ProductResponse>> findAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        if (page < 0 || size <= 0) {
+        int pageSize = Math.min(size, MAX_PAGE_SIZE);
+        if (page < 0 || size <= 0 || (long) page * pageSize > Integer.MAX_VALUE) {
             throw new com.e.commerce.exception.InvalidRequestException("Paginacao invalida");
         }
-        return ResponseEntity.ok(productService.findAll(PageRequest.of(page, size)));
+        return ResponseEntity.ok(productService.findAll(PageRequest.of(page, pageSize)));
     }
 
     /**
@@ -177,6 +183,30 @@ public class ProductController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductResponse> update(@PathVariable UUID id, @Valid @RequestBody ProductRequest request) {
         return ResponseEntity.ok(productService.update(id, request));
+    }
+
+    /**
+     * Adiciona unidades ao estoque de um produto.
+     *
+     * <p><b>Requer autenticação com role ADMIN.</b>
+     *
+     * @param id identificador do produto
+     * @param request quantidade a adicionar, maior que zero
+     * @return quantidades total, reservada e disponível
+     *
+     * @example
+     * POST /api/v1/products/550e8400-e29b-41d4-a716-446655440000/stock
+     * Authorization: Bearer eyJhbGc...
+     * {"quantity": 10}
+     *
+     * 200 OK
+     * {"totalQuantity": 10, "reservedQuantity": 0, "availableQuantity": 10}
+     */
+    @PostMapping("/{id}/stock")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<StockResponse> replenishStock(
+            @PathVariable UUID id, @RequestBody StockReplenishmentRequest request) {
+        return ResponseEntity.ok(productService.replenishStock(id, request));
     }
 
     /**

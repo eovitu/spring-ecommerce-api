@@ -1,9 +1,9 @@
 name: E-commerce CI
 on:
   pull_request:
-    branches: [develop]
+    branches: [main, develop]
   push:
-    branches: ['fix/**']
+    branches: [main, develop, 'fix/**']
 permissions:
   contents: read
 jobs:

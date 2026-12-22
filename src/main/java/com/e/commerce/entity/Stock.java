@@ -52,6 +52,11 @@ public class Stock {
         return totalQuantity - reservedQuantity;
     }
 
+    public void repor(int quantity) {
+        exigirQuantidadePositiva(quantity);
+        totalQuantity = Math.addExact(totalQuantity, quantity);
+    }
+
     public void reservar(int quantity) {
         exigirQuantidadePositiva(quantity);
         if (quantity > getAvailableQuantity()) {

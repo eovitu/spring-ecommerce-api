@@ -92,4 +92,17 @@ public class UserRequest {
         message = "Telefone inválido (10 ou 11 dígitos)"
     )
     private String phone;
+
+    /**
+     * Senha atual. Exigida quando o próprio usuário troca a senha.
+     */
+    @BCryptPasswordLength
+    private String currentPassword;
+
+    public UserRequest(String name, String email, String password, String phone) {
+        this.name = name;
+        this.email = email;
+        this.password = password;
+        this.phone = phone;
+    }
 }
