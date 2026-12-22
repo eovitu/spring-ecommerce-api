@@ -85,6 +85,28 @@ class DemoProfileHttpTest {
         assertEquals(403, send("GET", "/api/v1/users", null, token).statusCode());
     }
 
+    @Test
+    void loginLimitUsesTheVisitorIpBehindCloudflare() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/auth/login"))
+                .header("Content-Type", "application/json")
+                .header("X-Forwarded-For", "198.51.100.1, 203.0.113.9, 172.69.39.126, 10.0.0.1")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"email\":\"absent@example.com\",\"password\":\"Wrong@123\"}"))
+                .build();
+
+        assertEquals(401, HttpClient.newHttpClient()
+                .send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        assertEquals(1, attemptsFrom("203.0.113.9"));
+        assertEquals(0, attemptsFrom("172.69.39.126"));
+        assertEquals(0, attemptsFrom("198.51.100.1"));
+    }
+
+    private int attemptsFrom(String ip) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM login_attempt "
+                + "WHERE key_hash = encode(sha256(convert_to('login:ip:' || ?, 'UTF8')), 'hex')", Integer.class, ip);
+    }
+
     private String token() throws Exception {
         return send("POST", "/auth/login", LOGIN, null).body().replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
     }
