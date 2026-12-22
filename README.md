@@ -1,5 +1,7 @@
 # Spring E-Commerce API
 
+![E-commerce API](docs/capa.jpg)
+
 [![CI](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml/badge.svg)](https://github.com/eovitu/spring-ecommerce-api/actions/workflows/ci.yml)
 
 API REST de e-commerce com catálogo, pedidos, reserva de estoque e pagamentos simulados.
