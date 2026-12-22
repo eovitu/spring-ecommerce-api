@@ -22,4 +22,4 @@ _Evite_: Notificação de cancelamento
 
 ## Concorrência de estoque
 
-Toda mutação de quantidade de estoque existente — reserva no checkout, baixa após pagamento e liberação por expiração — ocorre depois de adquirir `PESSIMISTIC_WRITE` sobre os SKUs envolvidos, sempre em ordem crescente de identificador quando há mais de um produto. Essa é a única estratégia de concorrência do estoque: `Stock` não usa versão otimista porque hoje não existe outro caminho de atualização fora desse bloqueio.
+Toda mutação de quantidade de estoque existente — reserva no checkout, baixa após pagamento, liberação por expiração e reposição por ADMIN — ocorre depois de adquirir `PESSIMISTIC_WRITE` sobre os SKUs envolvidos, sempre em ordem crescente de identificador quando há mais de um produto. Essa é a única estratégia de concorrência do estoque: `Stock` não usa versão otimista porque hoje não existe outro caminho de atualização fora desse bloqueio.
