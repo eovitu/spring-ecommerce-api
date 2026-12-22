@@ -5,10 +5,12 @@ import com.e.commerce.dto.response.UserResponse;
 import com.e.commerce.entity.User;
 import com.e.commerce.enums.Role;
 import com.e.commerce.exception.DatabaseException;
+import com.e.commerce.exception.ForbiddenException;
 import com.e.commerce.exception.InvalidRequestException;
 import com.e.commerce.exception.ResourceNotFoundException;
 import com.e.commerce.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,10 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    /** Conta pública do perfil demo; vazio nos outros ambientes. */
+    @Value("${demo.user.email:}")
+    private String demoEmail;
 
     @Transactional(readOnly = true)
     public List<UserResponse> findAll() {
@@ -58,6 +64,9 @@ public class UserService {
         User user = userRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario nao encontrado"));
 
+        if (user.getEmail().equals(demoEmail)) {
+            throw new ForbiddenException("A conta de demonstracao nao pode ser alterada");
+        }
         validateEmailUniqueness(request.getEmail(), id);
         copyRequestToEntity(request, user, id.equals(authenticatedUserId));
 

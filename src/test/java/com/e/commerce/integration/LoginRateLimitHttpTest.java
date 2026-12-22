@@ -77,6 +77,13 @@ class LoginRateLimitHttpTest {
             ()->auth.login(credentials("last@example.com"),"shared-ip"));
     }
 
+    @Test void docsStayPrivateOutsideTheDemoProfile() throws Exception {
+        for (String path : new String[]{"/swagger-ui/index.html", "/v3/api-docs"}) {
+            var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+path)).build();
+            assertEquals(403,HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+    }
+
     @Test void forgedForwardingHeadersCannotChangeRemoteIp() throws Exception {
         for(int i=0;i<9;i++) assertEquals(401,login("spoof"+i+"@example.com","Wrong@123", "203.0.113."+i).statusCode());
         assertEquals(429,login("spoof-last@example.com","Wrong@123","198.51.100.1").statusCode());
