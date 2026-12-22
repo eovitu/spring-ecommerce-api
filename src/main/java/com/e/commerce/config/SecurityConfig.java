@@ -1,6 +1,7 @@
 package com.e.commerce.config;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -108,11 +109,14 @@ public class SecurityConfig {
    * </ol>
    *
    * @param http {@link HttpSecurity} para configurar segurança HTTP
+   * @param publicDocs libera o Swagger sem login; só o perfil demo ativa
    * @return {@link SecurityFilterChain} construída com configurações
    * @throws Exception se erro ao configurar
    */
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      @Value("${security.docs.public:false}") boolean publicDocs) throws Exception {
     http
         // Configurar CORS usando bean do CorsConfig
         .cors(cors -> cors.configure(http))
@@ -125,7 +129,12 @@ public class SecurityConfig {
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 
          // Configurar autorização HTTP
-         .authorizeHttpRequests(auth -> auth
+         .authorizeHttpRequests(auth -> {
+           if (publicDocs) {
+             auth.requestMatchers(HttpMethod.GET,
+                 "/", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll();
+           }
+           auth
              // Endpoints públicos (autenticação não requerida)
              .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
              .requestMatchers("/auth/**").permitAll()                                    // Login e register
@@ -135,8 +144,8 @@ public class SecurityConfig {
 
              // Endpoints protegidos (autenticação requerida)
              // @PreAuthorize nos controllers define quem pode acessar
-             .anyRequest().authenticated()
-         )
+             .anyRequest().authenticated();
+         })
 
         .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
             (request, response, exception) -> {
