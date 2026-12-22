@@ -40,6 +40,8 @@ class SessionRevocationHttpTest {
     @Autowired com.e.commerce.service.UserService userService;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
+    @org.junit.jupiter.api.BeforeEach void resetLoginAttempts() { jdbc.update("DELETE FROM login_attempt"); }
+
     @Test void logoutRevokesBothTokensAndRequiresAuthentication() throws Exception {
         User user = insertUser();
         String first = jwt.generateToken(user), second = token(user, 0L);
@@ -57,7 +59,7 @@ class SessionRevocationHttpTest {
         assertEquals(200,http("PUT","/api/v1/users/"+u.getId(),first,profile(u,"Senha@123")).statusCode());
         assertEquals(originalHash,jdbc.queryForObject("SELECT password FROM tb_user WHERE id=?",String.class,u.getId()));
         assertEquals(0L,version(u));assertEquals(200,protectedStatus(u,second));
-        assertEquals(200,http("PUT","/api/v1/users/"+u.getId(),first,profile(u,"NovaSenha@456")).statusCode());
+        assertEquals(200,http("PUT","/api/v1/users/"+u.getId(),first,passwordChange(u,"NovaSenha@456","Senha@123")).statusCode());
         assertEquals(1L,version(u));assertEquals(401,protectedStatus(u,first));assertEquals(401,protectedStatus(u,second));
         assertEquals(401,http("POST","/auth/login",null,credentials(u,"Senha@123")).statusCode());
         assertEquals(200,http("POST","/auth/login",null,credentials(u,"NovaSenha@456")).statusCode());
@@ -83,7 +85,7 @@ class SessionRevocationHttpTest {
     @Test void failedUpdateRollsBackPasswordAndVersion() throws Exception {
         User u=insertUser();String old=jwt.generateToken(u);
         assertThrows(IllegalStateException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(status->{
-            userService.update(u.getId(),new com.e.commerce.dto.request.UserRequest(u.getName(),u.getEmail(),"NovaSenha@456",null));
+            userService.update(u.getId(),newPassword(u),u.getId());
             throw new IllegalStateException("rollback");
         }));
         assertEquals(0L,version(u));assertEquals(200,protectedStatus(u,old));
@@ -91,7 +93,7 @@ class SessionRevocationHttpTest {
     }
     @Test void rejectedEmailUpdatePreservesPasswordAndSessions() throws Exception {
         User u=insertUser(),other=insertUser();String old=jwt.generateToken(u);
-        String conflicting=profile(u,"NovaSenha@456").replace(u.getEmail(),other.getEmail());
+        String conflicting=passwordChange(u,"NovaSenha@456","Senha@123").replace(u.getEmail(),other.getEmail());
         assertEquals(409,http("PUT","/api/v1/users/"+u.getId(),old,conflicting).statusCode());
         assertEquals(0L,version(u));assertEquals(200,protectedStatus(u,old));
         assertEquals(200,http("POST","/auth/login",null,credentials(u,"Senha@123")).statusCode());
@@ -144,7 +146,7 @@ class SessionRevocationHttpTest {
             for(int i=0;i<attempts;i++) { final int n=i;futures.add(pool.submit(()->{
                 ready.countDown();assertTrue(start.await(10,java.util.concurrent.TimeUnit.SECONDS));
                 if(n%2==0) auth.logout(u.getId());
-                else if(n==1) userService.update(u.getId(),new com.e.commerce.dto.request.UserRequest(u.getName(),u.getEmail(),"NovaSenha@456",null));
+                else if(n==1) userService.update(u.getId(),newPassword(u),u.getId());
                 else {
                     try {tokens.add(auth.login(new com.e.commerce.dto.request.LoginRequest(u.getEmail(),"Senha@123")).getToken());}
                     catch(com.e.commerce.exception.UnauthorizedException expected) { }
@@ -172,6 +174,36 @@ class SessionRevocationHttpTest {
         var v6=org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).schemas(schema).defaultSchema(schema).target("6").load();
         assertEquals(1,v6.migrate().migrationsExecuted);v6.validate();assertEquals("6",v6.info().current().getVersion().getVersion());
         assertEquals(0L,jdbc.queryForObject("SELECT session_version FROM "+schema+".tb_user WHERE id=?",Long.class,id));
+    }
+    @Test void ownPasswordChangeRequiresTheCurrentPassword() throws Exception {
+        User u=insertUser();String token=jwt.generateToken(u);String path="/api/v1/users/"+u.getId();
+        assertEquals(422,http("PUT",path,token,profile(u,"NovaSenha@456")).statusCode());
+        assertEquals(422,http("PUT",path,token,passwordChange(u,"NovaSenha@456","Errada@123")).statusCode());
+        assertEquals(0L,version(u));assertEquals(200,protectedStatus(u,token));
+        assertNotNull(auth.login(new com.e.commerce.dto.request.LoginRequest(u.getEmail(),"Senha@123")));
+    }
+    @Test void passwordGuessingThroughProfileUpdateIsLimited() throws Exception {
+        User u=insertUser();String token=jwt.generateToken(u);String path="/api/v1/users/"+u.getId();
+        for(int i=0;i<9;i++) assertEquals(422,http("PUT",path,token,profile(u,"Palpite@"+i)).statusCode());
+        assertEquals(429,http("PUT",path,token,profile(u,"Palpite@9")).statusCode());
+        assertEquals(429,http("PUT",path,token,profile(u,"Senha@123")).statusCode());
+        assertEquals(429,http("POST","/auth/login",null,credentials(u,"Senha@123")).statusCode());
+        assertEquals(0L,version(u));
+    }
+    @Test void adminChangesAnotherUsersPasswordWithoutKnowingIt() throws Exception {
+        User admin=insertUser();jdbc.update("UPDATE tb_user SET role='ADMIN' WHERE id=?",admin.getId());admin.setRole(Role.ADMIN);
+        User target=insertUser();
+        assertEquals(200,http("PUT","/api/v1/users/"+target.getId(),jwt.generateToken(admin),profile(target,"NovaSenha@456")).statusCode());
+        assertEquals(1L,version(target));
+        assertEquals(422,http("PUT","/api/v1/users/"+admin.getId(),jwt.generateToken(admin),profile(admin,"NovaSenha@456")).statusCode());
+    }
+    com.e.commerce.dto.request.UserRequest newPassword(User u) {
+        var request=new com.e.commerce.dto.request.UserRequest(u.getName(),u.getEmail(),"NovaSenha@456",null);
+        request.setCurrentPassword("Senha@123");
+        return request;
+    }
+    String passwordChange(User u,String password,String current) {
+        return profile(u,password).replace("}",",\"currentPassword\":\""+current+"\"}");
     }
     long version(User u) {return jdbc.queryForObject("SELECT session_version FROM tb_user WHERE id=?",Long.class,u.getId());}
     int protectedStatus(User u,String token) throws Exception {return http("GET","/api/v1/users/"+u.getId(),token,null).statusCode();}

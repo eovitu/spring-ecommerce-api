@@ -7,6 +7,7 @@ import com.e.commerce.dto.response.UserResponse;
 import com.e.commerce.entity.User;
 import com.e.commerce.enums.Role;
 import com.e.commerce.exception.DatabaseException;
+import com.e.commerce.exception.InvalidRequestException;
 import com.e.commerce.exception.LoginRateLimitException;
 import com.e.commerce.exception.UnauthorizedException;
 import com.e.commerce.repository.UserRepository;
@@ -52,6 +53,21 @@ public class AuthService {
             throw new UnauthorizedException("Credenciais invalidas");
         }
         return result.response();
+    }
+
+    /**
+     * Confere a senha antes de o próprio usuário atualizar o perfil. Roda fora da transação
+     * da atualização para que a falha contada seja confirmada.
+     */
+    public void confirmPasswordChange(java.util.UUID userId, UserRequest request, String remoteAddress) {
+        var check = loginAttempts.checkPasswordChange(
+                userId, request.getPassword(), request.getCurrentPassword(), remoteAddress);
+        if (check.retryAfter() > 0) {
+            throw new LoginRateLimitException(check.retryAfter());
+        }
+        if (!check.accepted()) {
+            throw new InvalidRequestException("Senha atual incorreta");
+        }
     }
 
     /** Revoga todas as sessões após adquirir o mesmo lock usado na emissão. */
