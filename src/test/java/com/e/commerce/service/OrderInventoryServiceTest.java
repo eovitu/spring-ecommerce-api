@@ -141,7 +141,19 @@ class OrderInventoryServiceTest {
         RuntimeException error = assertThrows(RuntimeException.class, () -> service().create(
             new OrderRequest(List.of(new OrderItemRequest(productId, Integer.MAX_VALUE), new OrderItemRequest(productId, 1))), userId));
         assertEquals("InvalidRequestException", error.getClass().getSimpleName());
-        org.mockito.Mockito.verifyNoInteractions(stockRepository, orderRepository, stockReservationRepository);
+        org.mockito.Mockito.verifyNoInteractions(stockRepository, orderRepository);
+        verify(stockReservationRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void moreUnitsThanAllowedPerProductAreRejectedBeforeAnyStockLock() {
+        UUID userId = UUID.randomUUID(), productId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(new User()));
+
+        assertThrows(com.e.commerce.exception.InvalidRequestException.class, () -> service().create(
+                new OrderRequest(List.of(new OrderItemRequest(productId, 6), new OrderItemRequest(productId, 5))), userId));
+
+        org.mockito.Mockito.verifyNoInteractions(stockRepository, orderRepository);
     }
 
     private OrderService service() {

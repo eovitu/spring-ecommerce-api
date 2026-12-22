@@ -50,6 +50,9 @@ public class OrderService {
     @Value("${orders.max-active-per-user:5}")
     private int maxActiveOrders = 5;
 
+    @Value("${orders.max-units-per-product:10}")
+    private int maxUnitsPerProduct = 10;
+
     @Transactional(readOnly = true)
     public List<OrderResponse> findAll() {
         return orderRepository.findAll()
@@ -98,6 +101,10 @@ public class OrderService {
             } catch (ArithmeticException e) {
                 throw new InvalidRequestException("Quantidade total do produto excede o limite permitido");
             }
+        }
+
+        if (quantitiesByProduct.values().stream().anyMatch(quantity -> quantity > maxUnitsPerProduct)) {
+            throw new InvalidRequestException("Limite de " + maxUnitsPerProduct + " unidades por produto no pedido");
         }
 
         Map<UUID, Stock> lockedStocks = new LinkedHashMap<>();
