@@ -61,7 +61,7 @@ Com Java 21 e Docker em execução:
 ./mvnw -B clean verify
 ```
 
-Os testes de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
+São 154 testes. Os de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
 
 ## Limitações
 
