@@ -67,7 +67,8 @@ Checkout reserva estoque por 15 minutos. `POST /payments` reutiliza a intenção
 sem confirmar pagamento. O webhook simulado exige segredo externo; confirmação após expiração
 leva à reconciliação pendente. Não existe estorno automático nem integração financeira real.
 Cada usuário pode ter até 5 pedidos não pagos com reserva ativa (`orders.max-active-per-user`); o
-seguinte recebe 409. Pedidos pagos, cancelados ou com reserva expirada não contam. O checkout bloqueia
+seguinte recebe 409. Pedidos pagos, cancelados ou com reserva expirada não contam. Cada produto
+aceita até 10 unidades por pedido (`orders.max-units-per-product`); acima disso a API recusa o pedido. O checkout bloqueia
 a linha do usuário antes dos estoques. Quantidades com casas decimais retornam 400. Nomes de categoria
 são únicos, sem diferenciar maiúsculas nem espaços nas pontas, e a repetição retorna 409. A migration V8
 cria o índice e falha, sem alterar dados, se já houver nomes repetidos. Página cujo deslocamento passe do
