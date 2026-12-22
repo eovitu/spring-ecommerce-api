@@ -12,12 +12,15 @@
 API REST de e-commerce com catálogo, pedidos, reserva de estoque e pagamentos simulados.
 É um projeto de estudo: nenhum pagamento real é processado.
 
+**Demo:** [abrir o Swagger](https://ecommerce-api-demo-d0po.onrender.com/swagger-ui/index.html). O servidor é gratuito e dorme quando ninguém usa,
+então a primeira abertura pode levar alguns minutos. Para entrar, use `demo@example.com` e `Demo@2026`.
+
 **Stack:** Java 21, Spring Boot, Spring Security com JWT, PostgreSQL 16, Flyway, RabbitMQ,
 Docker Compose, JUnit e Testcontainers.
 
 <p align="center">
   <img src="docs/readme/1.svg" width="270" alt="15 minutos de estoque reservado a cada pedido">
-  <img src="docs/readme/2.svg" width="270" alt="154 testes, parte deles em PostgreSQL real">
+  <img src="docs/readme/2.svg" width="270" alt="159 testes, parte deles em PostgreSQL real">
   <img src="docs/readme/3.svg" width="270" alt="10 senhas erradas e o login trava">
 </p>
 
@@ -74,7 +77,7 @@ Com Java 21 e Docker em execução:
 ./mvnw -B clean verify
 ```
 
-São 154 testes. Os de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
+São 159 testes. Os de integração sobem PostgreSQL com Testcontainers. O CI roda a mesma verificação nos pull requests para `main` e `develop` e nos pushes para `main`, `develop` e `fix/**`.
 
 <details>
 <summary><b>Limitações conhecidas</b></summary>
