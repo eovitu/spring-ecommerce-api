@@ -60,7 +60,7 @@ class OrderInventoryServiceTest {
         UUID secondProductId = UUID.fromString("00000000-0000-0000-0000-000000000002");
         Stock firstStock = stock(firstProductId, 10);
         Stock secondStock = stock(secondProductId, 10);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(new User()));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(new User()));
         when(stockRepository.findByProductIdForUpdate(firstProductId)).thenReturn(Optional.of(firstStock));
         when(stockRepository.findByProductIdForUpdate(secondProductId)).thenReturn(Optional.of(secondStock));
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -101,7 +101,7 @@ class OrderInventoryServiceTest {
         UUID secondProductId = UUID.fromString("00000000-0000-0000-0000-000000000002");
         Stock firstStock = stock(firstProductId, 10);
         Stock secondStock = stock(secondProductId, 1);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(new User()));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(new User()));
         when(stockRepository.findByProductIdForUpdate(firstProductId)).thenReturn(Optional.of(firstStock));
         when(stockRepository.findByProductIdForUpdate(secondProductId)).thenReturn(Optional.of(secondStock));
         OrderService service = service();
@@ -123,9 +123,21 @@ class OrderInventoryServiceTest {
     }
 
     @Test
+    void userAtTheActiveOrderLimitIsRejectedBeforeAnyStockLock() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(new User()));
+        when(stockReservationRepository.countActiveOrdersByUserId(userId, NOW)).thenReturn(5L);
+
+        assertThrows(com.e.commerce.exception.OrderLimitExceededException.class, () -> service().create(
+                new OrderRequest(List.of(new OrderItemRequest(UUID.randomUUID(), 1))), userId));
+
+        org.mockito.Mockito.verifyNoInteractions(stockRepository, orderRepository);
+    }
+
+    @Test
     void overflowingSkuQuantityIsClientValidationBeforeLocks() {
         UUID userId = UUID.randomUUID(), productId = UUID.randomUUID();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(new User()));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(new User()));
         RuntimeException error = assertThrows(RuntimeException.class, () -> service().create(
             new OrderRequest(List.of(new OrderItemRequest(productId, Integer.MAX_VALUE), new OrderItemRequest(productId, 1))), userId));
         assertEquals("InvalidRequestException", error.getClass().getSimpleName());

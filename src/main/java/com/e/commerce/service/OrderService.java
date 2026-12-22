@@ -12,12 +12,14 @@ import com.e.commerce.entity.StockReservation;
 import com.e.commerce.entity.User;
 import com.e.commerce.exception.InsufficientStockException;
 import com.e.commerce.exception.InvalidRequestException;
+import com.e.commerce.exception.OrderLimitExceededException;
 import com.e.commerce.exception.ResourceNotFoundException;
 import com.e.commerce.repository.OrderRepository;
 import com.e.commerce.repository.StockRepository;
 import com.e.commerce.repository.StockReservationRepository;
 import com.e.commerce.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,9 @@ public class OrderService {
     private final StockRepository stockRepository;
     private final StockReservationRepository stockReservationRepository;
     private final Clock clock;
+
+    @Value("${orders.max-active-per-user:5}")
+    private int maxActiveOrders = 5;
 
     @Transactional(readOnly = true)
     public List<OrderResponse> findAll() {
@@ -74,8 +79,14 @@ public class OrderService {
 
     @Transactional
     public OrderResponse create(OrderRequest request, UUID authenticatedUserId) {
-        User user = userRepository.findById(authenticatedUserId)
+        // O lock do usuário serializa os checkouts dele. Ordem: usuário, depois estoques.
+        User user = userRepository.findByIdForUpdate(authenticatedUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario nao encontrado"));
+        if (stockReservationRepository.countActiveOrdersByUserId(authenticatedUserId, clock.instant())
+                >= maxActiveOrders) {
+            throw new OrderLimitExceededException(
+                    "Limite de pedidos aguardando pagamento atingido. Pague um deles ou aguarde a reserva expirar");
+        }
 
         Map<UUID, Integer> quantitiesByProduct = new TreeMap<>();
         for (OrderItemRequest item : request.getItems()) {

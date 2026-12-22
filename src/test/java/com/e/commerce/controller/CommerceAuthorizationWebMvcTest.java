@@ -154,6 +154,19 @@ class CommerceAuthorizationWebMvcTest {
     }
 
     @Test
+    void decimalOrderQuantityIsRejectedInsteadOfTruncated() throws Exception {
+        mockMvc.perform(post("/orders")
+                        .with(authentication(userAuthentication(UUID.randomUUID(), Role.USER)))
+                        .contentType("application/json")
+                        .content("""
+                                {"items":[{"productId":"%s","quantity":1.9}]}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(orderService);
+    }
+
+    @Test
     void customerListsOnlyOwnPayments() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID paymentId = UUID.randomUUID();

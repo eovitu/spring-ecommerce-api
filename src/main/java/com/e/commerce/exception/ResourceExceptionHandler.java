@@ -103,6 +103,13 @@ public class ResourceExceptionHandler {
         return ResponseEntity.status(status).body(err);
     }
 
+    @ExceptionHandler(OrderLimitExceededException.class)
+    public ResponseEntity<StandardError> orderLimit(OrderLimitExceededException e, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.CONFLICT;
+        return ResponseEntity.status(status).body(new StandardError(
+                Instant.now(), status.value(), "Order limit exceeded", e.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<StandardError> invalidRequestBody(HttpServletRequest request) {
         HttpStatus status = HttpStatus.BAD_REQUEST;
@@ -117,6 +124,13 @@ public class ResourceExceptionHandler {
         HttpStatus status = HttpStatus.UNPROCESSABLE_CONTENT;
         return ResponseEntity.status(status).body(new StandardError(
                 Instant.now(), status.value(), "Validation error", e.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(InvalidStockQuantityException.class)
+    public ResponseEntity<StandardError> invalidStockQuantity(InvalidStockQuantityException e, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(new StandardError(
+                Instant.now(), status.value(), "Invalid stock quantity", e.getMessage(), request.getRequestURI()));
     }
 
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)

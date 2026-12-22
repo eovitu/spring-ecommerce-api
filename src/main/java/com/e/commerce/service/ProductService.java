@@ -1,13 +1,16 @@
 package com.e.commerce.service;
 
 import com.e.commerce.dto.request.ProductRequest;
+import com.e.commerce.dto.request.StockReplenishmentRequest;
 import com.e.commerce.dto.response.CategoryResponse;
 import com.e.commerce.dto.response.ProductResponse;
+import com.e.commerce.dto.response.StockResponse;
 import com.e.commerce.entity.Category;
 import com.e.commerce.entity.Product;
 import com.e.commerce.entity.Stock;
 import com.e.commerce.exception.DatabaseException;
 import com.e.commerce.exception.InvalidRequestException;
+import com.e.commerce.exception.InvalidStockQuantityException;
 import com.e.commerce.exception.ResourceNotFoundException;
 import com.e.commerce.repository.CategoryRepository;
 import com.e.commerce.repository.ProductRepository;
@@ -154,6 +157,35 @@ public class ProductService {
 
         log.info("Produto atualizado com sucesso - ID: {}", id);
         return toResponse(updated);
+    }
+
+    /**
+     * Soma uma quantidade ao estoque total, sob o mesmo lock pessimista usado no checkout.
+     *
+     * @param id identificador do produto
+     * @param request quantidade a adicionar
+     * @return quantidades total, reservada e disponível após a reposição
+     * @throws InvalidStockQuantityException se a quantidade for inválida ou estourar o limite
+     * @throws ResourceNotFoundException se produto não existir
+     */
+    @Transactional
+    public StockResponse replenishStock(UUID id, StockReplenishmentRequest request) {
+        Integer quantity = request.getQuantity();
+        if (quantity == null || quantity <= 0) {
+            throw new InvalidStockQuantityException("Quantidade deve ser um inteiro maior que zero");
+        }
+
+        Stock stock = stockRepository.findByProductIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Produto nao encontrado"));
+        try {
+            stock.repor(quantity);
+        } catch (ArithmeticException e) {
+            throw new InvalidStockQuantityException("Quantidade excede o limite do estoque");
+        }
+
+        log.info("Estoque reposto - produto: {}, quantidade: {}", id, quantity);
+        return new StockResponse(
+                stock.getTotalQuantity(), stock.getReservedQuantity(), stock.getAvailableQuantity());
     }
 
     /**
